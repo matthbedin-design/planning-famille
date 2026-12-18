@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clés de notification</title>
+<style>
+  :root{--bg:#EEF2F5;--fg:#16212B;--muted:#55657A;--line:#D3DCE4;--surface:#fff;--accent:#1D6C88;--accent-fg:#fff;color-scheme:light}
+  @media (prefers-color-scheme:dark){:root{--bg:#0F161C;--fg:#E8EEF3;--muted:#9AAABA;--line:#26343F;--surface:#17212A;--accent:#5BB4D3;--accent-fg:#0F161C;color-scheme:dark}}
+  body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;padding:20px max(16px,env(safe-area-inset-left))}
+  main{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  h1{font-size:22px;margin:0}
+  .box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+  code,textarea{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace}
+  textarea{width:100%;box-sizing:border-box;min-height:64px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);resize:vertical}
+  button{font:inherit;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
+  button.p{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600}
+  .m{color:var(--muted);font-size:14px;margin:0}
+  .warn{border-color:#C98A1B}
+</style>
+</head>
+<body>
+<main>
+  <h1>Créer les clés de notification</h1>
+  <p class="m">Cette page fonctionne uniquement dans ton navigateur : rien n’est envoyé nulle part. Ouvre-la depuis ton ordinateur, clique sur le bouton, puis recopie les deux clés aux endroits indiqués dans le guide (étape 6).</p>
+  <div><button class="p" id="go" type="button">Créer mes clés</button></div>
+  <div class="box" id="out" hidden>
+    <strong>Clé publique</strong>
+    <p class="m">À coller dans <code>config.js</code>, à la ligne VAPID_PUBLIC_KEY. Elle n’est pas secrète.</p>
+    <textarea id="pub" readonly></textarea>
+    <button type="button" data-copy="pub">Copier la clé publique</button>
+  </div>
+  <div class="box warn" id="out2" hidden>
+    <strong>Clé privée : à garder secrète</strong>
+    <p class="m">À coller uniquement dans les secrets de la fonction Supabase, sous le nom VAPID_PRIVATE_KEY. Ne la mets ni dans config.js, ni sur GitHub, ni dans un message.</p>
+    <textarea id="priv" readonly></textarea>
+    <button type="button" data-copy="priv">Copier la clé privée</button>
+  </div>
+  <p class="m" id="msg" role="status"></p>
+</main>
+<script>
+function b64u(buf){var a=new Uint8Array(buf),s='';for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+document.getElementById('go').addEventListener('click',function(){
+  var msg=document.getElementById('msg');
+  if(!window.crypto||!crypto.subtle){msg.textContent='Ce navigateur ne sait pas créer de clés. Essaie avec Chrome, Edge ou Safari récent.';return;}
+  crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']).then(function(k){
+    return Promise.all([crypto.subtle.exportKey('raw',k.publicKey),crypto.subtle.exportKey('jwk',k.privateKey)]);
+  }).then(function(r){
+    document.getElementById('pub').value=b64u(r[0]);
+    document.getElementById('priv').value=r[1].d;
+    document.getElementById('out').hidden=false;document.getElementById('out2').hidden=false;
+    msg.textContent='Clés créées. Si tu cliques à nouveau, de nouvelles clés remplaceront celles-ci : ne mélange pas les deux jeux.';
+  },function(e){msg.textContent='Impossible de créer les clés : '+e.message;});
+});
+document.addEventListener('click',function(e){
+  var id=e.target.getAttribute&&e.target.getAttribute('data-copy'); if(!id) return;
+  var t=document.getElementById(id); t.select();
+  var m=document.getElementById('msg');
+  (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(t.value):Promise.reject()).then(function(){m.textContent='Copié.';},function(){try{document.execCommand('copy');m.textContent='Copié.';}catch(x){m.textContent='Sélectionne le texte et copie-le à la main.';}});
+});
+</script>
+</body>
+</html>

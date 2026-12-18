@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Planning familial</title>
+<meta name="description" content="Le planning partagé de la famille : tâches, agenda, valises et listes de courses.">
+<meta name="theme-color" content="#1D6C88" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F161C" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Planning">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="gate" hidden></div>
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>Planning familial</h1>
+      <div class="date" id="today-label"></div>
+    </div>
+    <button class="btn small" id="settings-btn" type="button">Réglages</button>
+  </header>
+  <div class="banner" id="banner" hidden role="status"></div>
+  <main id="view" class="stack"></main>
+</div>
+<nav class="tabs" id="tabs" aria-label="Sections"></nav>
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="engine.js"></script>
+<script src="db.js"></script>
+<script src="auth.js"></script>
+<script src="push.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
