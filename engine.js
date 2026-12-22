@@ -88,6 +88,7 @@ function createEngine(env){
     if(t.byDay&&typeof t.byDay[n]==='string') return validMember(t.byDay[n]);
     return validMember(t.assignee);
   }
+  function isSkipped(t,d,part){var x=S().days[dayKey(t,d,part)]; return !!(x&&x.skipped);}
   function isDone(t,d,part){var x=S().days[dayKey(t,d,part)]; return !!(x&&x.done);}
   function stepsDoneOf(o){var x=S().days[dayKey(o.t,o.date,o.part)]; return (x&&x.stepsDone)||[];}
   function onCall(mid,d){return !!S().astreintes[mid+'_'+d];}
@@ -106,6 +107,7 @@ function createEngine(env){
       if(!occurs(t,d)) return;
       var ps=(!priv&&t.parts&&t.parts.length)?t.parts:[null];
       ps.forEach(function(p){
+        if(isSkipped(t,d,p)) return;
         var a=priv?m0:effAssignee(t,d,p);
         var rec=(t.recur||'days')!=='once';
         var paused=rec&&(allAway(d)||(!!a&&absentOn(a,d)));
@@ -169,7 +171,7 @@ function createEngine(env){
     pad:pad, ds:ds, parse:parse, today:today, addDays:addDays, diff:diff, daysIn:daysIn, addMonths:addMonths, mondayOf:mondayOf,
     isPriv:isPriv, me:me, members:members, tasksList:tasksList, listsArr:listsArr,
     occurs:occurs, absentOn:absentOn, allAway:allAway, tripsArr:tripsArr, bagOf:bagOf, essentialsOf:essentialsOf, bagProgress:bagProgress,
-    dayKey:dayKey, titleOf:titleOf, validMember:validMember, effAssignee:effAssignee, isDone:isDone, stepsDoneOf:stepsDoneOf, onCall:onCall,
+    dayKey:dayKey, titleOf:titleOf, validMember:validMember, effAssignee:effAssignee, isSkipped:isSkipped, isDone:isDone, stepsDoneOf:stepsDoneOf, onCall:onCall,
     sortOcc:sortOcc, occRaw:occRaw, occ:occ, pausedOcc:pausedOcc, privOcc:privOcc, nextOcc:nextOcc, nextOccOn:nextOccOn,
     courseRemindersFor:courseRemindersFor, summaryLines:summaryLines
   };

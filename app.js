@@ -51,6 +51,7 @@ var pausedOcc=E.pausedOcc;
 var privOcc=E.privOcc;
 var nextOcc=E.nextOcc;
 var nextOccOn=E.nextOccOn;
+var isSkipped=E.isSkipped;
 
 /* ---------- préférences (propres à chaque personne) ---------- */
 function defaultPrefs(){return {memberId:'',morning:true,morningTime:'07:30',timed:true,shopping:true};}
@@ -97,10 +98,11 @@ function avatar(m,big){
   var a=el('span',{class:'av'+(big?' lg':''),'aria-hidden':'true',text:m&&m.name?m.name.trim().charAt(0).toUpperCase():'?'});
   a.style.background=colorOf(m); return a;
 }
-function toast(msg){
+function toast(msg,undo){
   var old=document.getElementById('toast'); if(old) old.remove();
-  var t=el('div',{class:'toast',id:'toast',role:'status',text:msg}); document.body.append(t);
-  setTimeout(function(){t.remove();},3500);
+  var t=el('div',{class:'toast',id:'toast',role:'status'},el('span',{text:msg})); document.body.append(t);
+  if(undo) t.append(el('button',{class:'tu',type:'button',text:'Défaire',onclick:function(){ t.remove(); undo(); }}));
+  setTimeout(function(){t.remove();},undo?7000:3500);
 }
 
 /* ---------- accès aux données ---------- */
@@ -193,6 +195,35 @@ function claim(o){
   if(!m){ openWho(function(){claim(o);}); return; }
   assignOcc(o,m); toast('Noté : tu t’en occupes.');
 }
+/* annuler une fois / reporter */
+function skipOcc(o){
+  var id=dayKey(o.t,o.date,o.part), prev=state.days[id];
+  var x={taskId:o.t.id,date:o.date,skipped:true}; if(o.part) x.partId=o.part.id;
+  put('days',id,x);
+  toast('Tâche annulée pour ce jour.',function(){ if(prev) put('days',id,prev); else remove('days',id); });
+}
+function postponeOcc(o,target){
+  var t=o.t, key=dayKey(t,o.date,o.part), cur=state.days[key];
+  if(!target||target<=o.date&&target<=today()){ toast('Choisis une date à venir.'); return; }
+  if((t.recur||'days')==='once'&&!o.part){
+    var before=Object.assign({},state.tasks[t.id]);
+    put('tasks',t.id,Object.assign({},before,{date:target}));
+    var nk=dayKey(t,target,null);
+    if(cur){ put('days',nk,Object.assign({},cur,{date:target})); remove('days',key); }
+    toast('Reportée au '+fShort.format(parse(target))+'.',function(){
+      put('tasks',t.id,before); if(cur){ put('days',key,cur); remove('days',nk); }
+    });
+    return;
+  }
+  var data={title:titleOf(o),recur:'once',days:[],date:target,slot:t.slot||'journee',assignee:o.priv?'':(o.assignee||''),from:today()};
+  if(t.time) data.time=t.time;
+  if(t.steps&&t.steps.length) data.steps=t.steps.map(function(s){return {id:s.id,label:s.label};});
+  var nid=uid(o.priv?'pv_t':'t'), x={taskId:t.id,date:o.date,skipped:true}; if(o.part) x.partId=o.part.id;
+  put('tasks',nid,data); put('days',key,x);
+  toast('Reportée au '+fShort.format(parse(target))+'.',function(){
+    remove('tasks',nid); if(cur) put('days',key,cur); else remove('days',key);
+  });
+}
 function toggleCall(mid,d){
   var id=mid+'_'+d; if(state.astreintes[id]) remove('astreintes',id); else put('astreintes',id,{memberId:mid,date:d});
 }
@@ -284,6 +315,7 @@ function taskRow(o,opts){
       steps.length?el('span',{text:sd.length+'/'+steps.length+' étapes'}):null,
       call?el('span',{class:'tag warn',text:'Astreinte'}):null,
       o.priv?el('span',{class:'tag lock',text:'Privé'}):null));
+  if(opts.actions&&!o.done) main.append(el('div',{class:'rowact'},el('button',{class:'link',type:'button',onclick:function(){openOccActions(o);},text:'Reporter ou annuler'})));
   if(steps.length){
     var sl=el('div',{class:'tsteps'});
     steps.forEach(function(s){
@@ -386,7 +418,7 @@ function viewToday(){
   for(var k=1;k<=3;k++){ occ(addDays(t,-k)).filter(pass).forEach(function(o){ if(!o.done) late.push(o); }); }
   if(late.length){
     out.push(el('section',null,sectH('En retard','3 derniers jours'),
-      el('div',{class:'card'},late.map(function(o){return taskRow(o,{dateLabel:dayLabel(o.date)});}))));
+      el('div',{class:'card'},late.map(function(o){return taskRow(o,{dateLabel:dayLabel(o.date),actions:true});}))));
   }
 
   var sec=el('section',null,sectH('Aujourd’hui'));
@@ -397,7 +429,7 @@ function viewToday(){
     var card=el('div',{class:'card'});
     SLOTS.forEach(function(s){
       var g=list.filter(function(o){return (o.t.slot||'journee')===s;});
-      if(g.length){ card.append(el('div',{class:'group'},el('h3',{text:SLOT_LABEL[s]}),g.map(function(o){return taskRow(o);}))); }
+      if(g.length){ card.append(el('div',{class:'group'},el('h3',{text:SLOT_LABEL[s]}),g.map(function(o){return taskRow(o,{actions:true});}))); }
     });
     sec.append(card);
     sec.append(el('div',{class:'actions',style:'margin-top:10px'},el('button',{class:'btn small',type:'button',onclick:function(){openTaskForm();}},'Ajouter une tâche')));
@@ -414,10 +446,11 @@ function viewToday(){
     }))));
   }
 
-  var pl=privOcc(t);
-  if(pl.length&&me()){
+  var pl=privOcc(t), plLate=[];
+  for(var kp=1;kp<=3;kp++){ privOcc(addDays(t,-kp)).forEach(function(o){ if(!o.done) plLate.push(o); }); }
+  if((pl.length||plLate.length)&&me()){
     out.push(el('section',null,sectH('Mes tâches privées','Visibles par toi seul, hors répartition'),
-      el('div',{class:'card'},pl.map(function(o){return taskRow(o);}))));
+      el('div',{class:'card'},plLate.map(function(o){return taskRow(o,{dateLabel:dayLabel(o.date),actions:true});}).concat(pl.map(function(o){return taskRow(o,{actions:true});})))));
   }
 
   var soon=[];
@@ -577,6 +610,16 @@ function detailFor(t,mid){
   }
   return recurText(t)+tm;
 }
+function finishedOnce(tk){
+  if((tk.recur||'days')!=='once') return false;
+  var ps=(tk.parts&&tk.parts.length&&!isPriv(tk.id))?tk.parts:[null], allSkipped=true, allDone=true;
+  ps.forEach(function(p){
+    var sk=isSkipped(tk,tk.date,p), dn=isDone(tk,tk.date,p);
+    if(!sk) allSkipped=false;
+    if(!sk&&!dn) allDone=false;
+  });
+  return allSkipped||(allDone&&tk.date<today());
+}
 function viewTasks(){
   var ms=members(), out=[];
   var chips=el('div',{class:'chips'},ms.map(function(m){
@@ -584,7 +627,7 @@ function viewTasks(){
   }),el('button',{class:'chip',type:'button',onclick:function(){openMemberForm();}},el('span',{class:'n',style:'padding-left:6px',text:'+ Ajouter'})));
   out.push(el('section',null,sectH('Famille'),chips));
   if(!ms.length) return out;
-  var all=tasksList(), tl=all.filter(function(x){return !isPriv(x.id);}).sort(function(a,b){return String(a.title).localeCompare(String(b.title));});
+  var all=tasksList().filter(function(x){return !finishedOnce(x);}), tl=all.filter(function(x){return !isPriv(x.id);}).sort(function(a,b){return String(a.title).localeCompare(String(b.title));});
   var groups=ms.map(function(m){return {m:m,items:tl.filter(function(x){return membersOf(x).indexOf(m.id)>=0;})};});
   var none=tl.filter(function(x){return membersOf(x).indexOf('')>=0;});
   if(none.length) groups.push({m:null,items:none});
@@ -983,6 +1026,24 @@ function openEventForm(id){
   });
 }
 
+function openOccActions(o){
+  openSheet('Reporter ou annuler',function(close){
+    var t0=today(), date=el('input',{type:'date',id:'o-date',min:addDays(t0,1),value:addDays(t0,7)});
+    var rec=(o.t.recur||'days')!=='once';
+    function pick(label,n){ return el('button',{class:'btn',type:'button',text:label,onclick:function(){ close(); postponeOcc(o,addDays(t0,n)); }}); }
+    var wk=((8-parse(t0).getDay())%7)||7;
+    return el('div',{class:'f'},
+      el('div',null,el('div',{class:'ttl',text:o.t.title}),o.part?el('div',{class:'part',text:o.part.label}):null,
+        el('div',{class:'sub2',text:cap(dayLabel(o.date).toLowerCase())})),
+      el('div',{class:'field'},el('span',{class:'lab',text:'Reporter à'}),
+        el('div',{class:'opt-grid'},pick('Demain',1),pick('Dans 2 jours',2),pick('Lundi prochain',wk))),
+      el('div',{class:'field'},el('label',{for:'o-date',text:'Ou à une autre date'}),date,
+        el('div',{class:'actions'},el('button',{class:'btn small',type:'button',text:'Reporter à cette date',onclick:function(){ if(!date.value){ toast('Choisis une date.'); return; } close(); postponeOcc(o,date.value); }}))),
+      el('div',{class:'field'},el('span',{class:'lab',text:'Annuler'}),
+        el('p',{class:'sub2',text:rec?'La tâche disparaît pour ce jour seulement. Elle revient normalement ensuite.':'La tâche disparaît du planning.'}),
+        el('div',{class:'actions'},el('button',{class:'btn danger',type:'button',text:rec?'Annuler cette fois':'Annuler cette tâche',onclick:function(){ close(); skipOcc(o); }}))));
+  });
+}
 function openReassign(task,date,part){
   openSheet('Qui s’en occupe ?',function(close){
     var who=memberSelect('r-who',effAssignee(task,date,part),true);
